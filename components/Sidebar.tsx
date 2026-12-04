@@ -44,6 +44,7 @@ export default function Sidebar({
   const collapsedGroups = useStore((s) => s.collapsedGroups);
   const folderSources = useStore((s) => s.folderSources);
   const sourceHandles = useStore((s) => s.sourceHandles);
+  const nativeRoots = useStore((s) => s.nativeSourceRoots);
   const restoreHandle = useStore((s) => s.restoreHandle);
   const setQuery = useStore((s) => s.setQuery);
   const openDoc = useStore((s) => s.openDoc);
@@ -120,7 +121,7 @@ export default function Sidebar({
           groupKeys.map((g) => {
             const isCol = collapsedGroups.includes(g);
             const isFolder = folderSources.includes(g);
-            const canRefresh = !!sourceHandles[g];
+            const canRefresh = !!sourceHandles[g] || !!nativeRoots[g];
             return (
               <Fragment key={g}>
                 <div

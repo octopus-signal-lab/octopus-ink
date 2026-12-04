@@ -15,6 +15,7 @@ const eslintConfig = [
       ".next/**",
       "node_modules/**",
       "out/**",
+      "src-tauri/target/**",
       "design-assts/**",
       "next-env.d.ts",
     ],

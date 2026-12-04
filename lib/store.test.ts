@@ -93,3 +93,32 @@ describe("newDoc / closeDoc / removeSource", () => {
     expect(st.sourceHandles.Folder).toBeUndefined();
   });
 });
+
+describe("opening and saving documents", () => {
+  it("activates a newly selected file and reuses the existing ID when reopened", () => {
+    const store = useStore.getState();
+    const first = mk();
+    const second = mk({ name: "second.md", path: "second.md" });
+    store.addSource([first], "Open files", { replace: false });
+    store.addSource([second], "Open files", { replace: false });
+    expect(useStore.getState().activeId).toBe(second.id);
+    store.addSource([{ ...first, id: "reopened" }], "Open files", { replace: false });
+    expect(useStore.getState().activeId).toBe(first.id);
+  });
+
+  it("applies a completed save to its original file and preserves newer edits", () => {
+    const store = useStore.getState();
+    const original = mk({ text: "saved text", dirty: true });
+    store.addSource([original], "Open files");
+    store.updateActiveText("newer edit");
+    store.newDoc();
+    const draft = useStore.getState().activeId;
+    store.finishSave(original, { name: "saved.md", path: "saved.md" });
+    const state = useStore.getState();
+    expect(state.activeId).toBe(draft);
+    expect(state.files.find((file) => file.id === draft)).toMatchObject({ dirty: true, group: "Drafts" });
+    expect(state.files.find((file) => file.id === original.id)).toMatchObject({
+      name: "saved.md", text: "newer edit", dirty: true,
+    });
+  });
+});

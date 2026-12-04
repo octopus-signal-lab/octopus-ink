@@ -175,7 +175,7 @@ export async function refreshNativeSource(src: string, root: string): Promise<bo
         continue;
       }
       byPath.delete(current.path);
-      keep.push(current.dirty ? current : fresh);
+      keep.push(current.dirty ? current : { ...fresh, id: current.id });
     }
     store().replaceSourceFiles(src, keep.concat([...byPath.values()]));
     store().showToast("Refreshed - up to date");
@@ -198,9 +198,8 @@ export async function renameNativeFile(oldPath: string, name: string): Promise<s
   }
 }
 
-export async function saveActiveTauri(): Promise<boolean> {
+export async function saveActiveTauri(f: MdFile | undefined | null): Promise<boolean> {
   if (!(await isTauriRuntime())) return false;
-  const f = store().files.find((x) => x.id === store().activeId);
   if (!f) {
     store().showToast("No document open");
     return true;
@@ -218,7 +217,8 @@ export async function saveActiveTauri(): Promise<boolean> {
       target = selected;
     }
     await fs.writeTextFile(target, f.text);
-    store().assignNativePathToActive(target, baseName(target), baseName(target));
+    const destination = f.nativePath ? undefined : { nativePath: target, name: baseName(target), path: baseName(target) };
+    store().finishSave(f, destination);
     store().showToast("Saved to " + baseName(target));
     return true;
   } catch {
