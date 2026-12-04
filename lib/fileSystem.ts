@@ -1,4 +1,4 @@
-import { htmlToMarkdown, parseMarkdown } from "./markdown";
+import { htmlToMarkdown, parseMarkdown, sanitizeHtml } from "./markdown";
 import { activeFile, mkId, useStore } from "./store";
 import {
   openFilesTauri,
@@ -142,11 +142,6 @@ export async function refreshSource(src: string): Promise<void> {
     added++;
   }
   store().replaceSourceFiles(src, keep);
-  const s = store();
-  if (s.activeId && !s.files.find((f) => f.id === s.activeId)) {
-    if (s.files.length) s.openDoc(s.files[0].id);
-    else s.clearToWelcome();
-  }
   store().showToast(
     added ? `Refreshed — ${added} new file${added > 1 ? "s" : ""}` : "Refreshed — up to date"
   );
@@ -250,12 +245,12 @@ export async function ingestImport(fileList: FileList): Promise<void> {
     try {
       if (MD_RE.test(file.name)) md = await file.text();
       else if (ext === "html" || ext === "htm")
-        md = htmlToMarkdown(await file.text());
+        md = htmlToMarkdown(sanitizeHtml(await file.text()));
       else if (ext === "docx") {
         if (!mammoth) mammoth = await import("mammoth");
         const arrayBuffer = await file.arrayBuffer();
         const { value } = await mammoth.convertToHtml({ arrayBuffer });
-        md = htmlToMarkdown(value);
+        md = htmlToMarkdown(sanitizeHtml(value));
       } else {
         store().showToast(`Can’t import .${ext}`);
         continue;
@@ -375,10 +370,10 @@ export async function renameActive(rawName: string): Promise<void> {
   if (f.handle) {
     const moved = await tryMove(f.handle, name);
     if (moved) {
-      store().renameActiveFile(name, false);
+      store().renameFile(f.id, name, false);
       store().showToast("Renamed to " + name);
     } else {
-      store().renameActiveFile(name, true);
+      store().renameFile(f.id, name, true);
       store().showToast(`Renamed — use Save to write “${name}” to disk`);
     }
     return;
@@ -386,15 +381,15 @@ export async function renameActive(rawName: string): Promise<void> {
   if (f.nativePath) {
     const nextPath = await renameNativeFile(f.nativePath, name);
     if (nextPath) {
-      store().assignNativePathToActive(nextPath, name, name);
+      store().renameFile(f.id, name, false, nextPath);
       store().showToast("Renamed to " + name);
     } else {
-      store().renameActiveFile(name, true);
+      store().renameFile(f.id, name, true);
       store().showToast(`Renamed - use Save to write "${name}" to disk`);
     }
     return;
   }
-  store().renameActiveFile(name, false);
+  store().renameFile(f.id, name, false);
   store().showToast("Renamed to " + name);
 }
 
@@ -416,8 +411,8 @@ export function downloadMd(file: MdFile): void {
 }
 
 export async function saveActive(): Promise<void> {
-  if (await saveActiveTauri()) return;
   const f = activeFile(store());
+  if (await saveActiveTauri(f)) return;
   if (!f) {
     store().showToast("No document open");
     return;
@@ -431,7 +426,7 @@ export async function saveActive(): Promise<void> {
         const w = await f.handle.createWritable();
         await w.write(f.text);
         await w.close();
-        store().setActiveClean();
+        store().finishSave(f);
         store().showToast("Saved to " + f.name);
         return;
       }
@@ -454,7 +449,7 @@ export async function saveActive(): Promise<void> {
       const w = await h.createWritable();
       await w.write(f.text);
       await w.close();
-      store().assignHandleToActive(h, h.name, h.name);
+      store().finishSave(f, { handle: h, name: h.name, path: h.name });
       store().showToast("Saved " + h.name);
       return;
     } catch (err) {
@@ -464,7 +459,7 @@ export async function saveActive(): Promise<void> {
   // Last resort (no FS Access API): download, but still mark the doc saved so
   // the dirty dot / "unsaved" warning don't linger after a successful save.
   downloadMd(f);
-  store().setActiveClean();
+  store().finishSave(f);
 }
 
 export function copySource(file: MdFile): void {

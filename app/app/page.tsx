@@ -85,6 +85,7 @@ export default function Page() {
         !ae0.isContentEditable &&
         (ae0.tagName === "INPUT" ||
           (ae0.tagName === "TEXTAREA" && ae0.id !== "editor"));
+      if (mod && ["o", "n", "s"].includes(k)) stageRef.current?.flushVisual();
       if (mod && k === "o") {
         e.preventDefault();
         if (e.shiftKey) void triggerFolder();
@@ -144,6 +145,7 @@ export default function Page() {
   /* warn before losing unsaved edits */
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      stageRef.current?.flushVisual();
       if (useStore.getState().files.some((f) => f.dirty)) {
         e.preventDefault();
         e.returnValue = "";

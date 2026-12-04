@@ -31,10 +31,7 @@ export default function ConfirmDialog() {
     >
       <div className="confirm-card" role="dialog" aria-modal="true">
         <div className="confirm-title">{confirm.title}</div>
-        <p
-          className="confirm-msg"
-          dangerouslySetInnerHTML={{ __html: confirm.msg }}
-        />
+        <p className="confirm-msg">{confirm.msg}</p>
         <div className="confirm-actions">
           <button
             className="confirm-btn ghost"

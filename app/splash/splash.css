@@ -3,7 +3,7 @@
    Ported from design-assts/design_handoff_octopus_ink_splash/splash/Octopus Ink.html
    Every rule is scoped under `.oi-splash` so it cannot collide with the editor's
    global styles (globals.css defines its own :root vars, .faq, html/body, etc.).
-   Fonts map to the next/font CSS variables set in app/layout.tsx (CSP: font-src 'self').
+   Fonts map to the bundled font families in app/globals.css (CSP: font-src 'self').
    ========================================================================== */
 
 .oi-splash {

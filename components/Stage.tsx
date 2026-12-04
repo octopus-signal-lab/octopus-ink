@@ -30,6 +30,7 @@ export type FormatAction =
   | "img";
 
 export interface StageHandle {
+  flushVisual: () => void;
   format: (action: FormatAction) => void;
   applyColor: (hex: string) => void;
   openFind: () => void;
@@ -52,6 +53,8 @@ const Stage = forwardRef<StageHandle>(function Stage(_props, ref) {
 
   const contentRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const sourceText = useStore((s) => activeFile(s)?.text);
+  const surface = useRef<{ id: string | null; view: typeof view; text?: string } | null>(null);
   const syncTimer = useRef<number | undefined>(undefined);
 
   const [dialog, setDialog] = useState<{ kind: "link" | "image"; label: string } | null>(null);
@@ -76,10 +79,12 @@ const Stage = forwardRef<StageHandle>(function Stage(_props, ref) {
   const idxRef = useRef(-1);
   const vCacheRef = useRef<{ nodes: { node: Node; start: number }[]; text: string } | null>(null);
 
-  /* Re-derive the editor surface from `text` on file/lens change (not on text). */
+  /* Refresh external changes without disturbing the caret on local edits. */
   useEffect(() => {
-    // Drop any in-flight visual sync and stale find state on file/lens change.
+    if (surface.current?.id === activeId && surface.current.view === view && surface.current.text === sourceText) return;
+    surface.current = { id: activeId, view, text: sourceText };
     window.clearTimeout(syncTimer.current);
+    syncTimer.current = undefined;
     setFindOpen(false);
     setFindInfo("");
     matchesRef.current = [];
@@ -111,7 +116,7 @@ const Stage = forwardRef<StageHandle>(function Stage(_props, ref) {
       textareaRef.current.value = f.text;
     }
     vCacheRef.current = null;
-  }, [activeId, view]);
+  }, [activeId, view, sourceText]);
 
   /* Track caret formatting so the toolbar can show the active "on" state. */
   useEffect(() => {
@@ -137,8 +142,10 @@ const Stage = forwardRef<StageHandle>(function Stage(_props, ref) {
 
   /* ---- sync ---- */
   function syncVisual() {
+    window.clearTimeout(syncTimer.current);
+    syncTimer.current = undefined;
     const el = contentRef.current;
-    if (!el) return;
+    if (!el || surface.current?.id !== useStore.getState().activeId) return;
     try {
       // Strip the zero-width spaces used to hold the caret inside empty inline
       // code, and drop now-empty <code> shells, so the markdown stays clean.
@@ -148,7 +155,9 @@ const Stage = forwardRef<StageHandle>(function Stage(_props, ref) {
         if (!c.textContent) c.remove();
       });
       const html = tmp.innerHTML.split(ZWSP).join("");
-      useStore.getState().updateActiveText(htmlToMarkdown(html), true);
+      const text = htmlToMarkdown(html);
+      if (surface.current) surface.current.text = text;
+      useStore.getState().updateActiveText(text, true);
     } catch {
       /* keep last good text */
     }
@@ -160,12 +169,13 @@ const Stage = forwardRef<StageHandle>(function Stage(_props, ref) {
   /* Commit the pending debounced edit immediately (e.g. on blur / lens switch),
      so the last keystrokes aren't lost when leaving the Visual lens. */
   function flushVisual() {
-    window.clearTimeout(syncTimer.current);
-    syncVisual();
+    if (syncTimer.current !== undefined) syncVisual();
   }
   function syncFromEditor() {
     const ta = textareaRef.current;
-    if (ta) useStore.getState().updateActiveText(ta.value, true);
+    if (!ta) return;
+    if (surface.current) surface.current.text = ta.value;
+    useStore.getState().updateActiveText(ta.value, true);
   }
   /* HTML of the current selection (so DOM-mutating actions can go through
      execCommand('insertHTML') and land on the native undo stack). */
@@ -723,13 +733,13 @@ const Stage = forwardRef<StageHandle>(function Stage(_props, ref) {
     }
     if (!matchesRef.current.length) { setFindInfo("0/0"); return; }
     idxRef.current = 0;
-    gotoMatch();
+    gotoMatch(q);
   }
-  function gotoMatch() {
+  function gotoMatch(q: string) {
     const matches = matchesRef.current;
     if (idxRef.current < 0 || !matches.length) return;
     setFindInfo(idxRef.current + 1 + "/" + matches.length);
-    const q = findQuery, start = matches[idxRef.current];
+    const start = matches[idxRef.current];
     if (useStore.getState().view === "raw") {
       const ta = textareaRef.current;
       if (!ta) return;
@@ -780,7 +790,7 @@ const Stage = forwardRef<StageHandle>(function Stage(_props, ref) {
     const matches = matchesRef.current;
     if (!matches.length) return;
     idxRef.current = (idxRef.current + d + matches.length) % matches.length;
-    gotoMatch();
+    gotoMatch(findQuery);
   }
   function closeFind() {
     setFindOpen(false);
@@ -877,6 +887,7 @@ const Stage = forwardRef<StageHandle>(function Stage(_props, ref) {
   }
 
   useImperativeHandle(ref, () => ({
+    flushVisual,
     format(a: FormatAction) {
       if (a === "link" || a === "img") {
         openInsertDialog(a === "link" ? "link" : "image");

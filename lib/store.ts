@@ -91,14 +91,8 @@ interface EditorState {
   stepFile: (dir: 1 | -1) => void;
 
   updateActiveText: (text: string, dirty?: boolean) => void;
-  setActiveClean: () => void;
-  assignHandleToActive: (
-    handle: FileSystemFileHandle,
-    name: string,
-    path: string
-  ) => void;
-  assignNativePathToActive: (nativePath: string, name: string, path: string) => void;
-  renameActiveFile: (name: string, dropHandle: boolean) => void;
+  finishSave: (saved: MdFile, destination?: Partial<Pick<MdFile, "name" | "path" | "handle" | "nativePath">>) => void;
+  renameFile: (id: string, name: string, dropHandle: boolean, nativePath?: string) => void;
 
   setDirHandle: (h: FileSystemDirectoryHandle | null) => void;
   setRestoreHandle: (h: FileSystemDirectoryHandle | null) => void;
@@ -194,8 +188,9 @@ export const useStore = create<EditorState>((set, get) => ({
     if (open && list.length) {
       const last =
         typeof window !== "undefined" ? localStorage.getItem(LS_LAST) : null;
-      const target = get().files.find((f) => uid(f) === last) || list[0];
-      if (target) get().openDoc(target.id);
+      const selected = list.find((f) => uid(f) === last) ?? list[0];
+      const stored = get().files.find((f) => uid(f) === uid(selected));
+      if (stored) get().openDoc(stored.id);
     }
   },
 
@@ -206,6 +201,11 @@ export const useStore = create<EditorState>((set, get) => ({
       files.sort((a, b) => (a.group + a.name).localeCompare(b.group + b.name));
       return { files };
     });
+    const s = get();
+    if (s.activeId && !s.files.find((f) => f.id === s.activeId)) {
+      if (s.files.length) s.openDoc(s.files[0].id);
+      else s.clearToWelcome();
+    }
   },
 
   openDoc: (id) => {
@@ -268,7 +268,7 @@ export const useStore = create<EditorState>((set, get) => ({
     if (get().files.some((f) => f.group === src && f.dirty)) {
       confirmDialog({
         title: "Close folder?",
-        msg: `Some files in <b>${src}</b> have unsaved changes. Close it and discard them?`,
+        msg: `Some files in “${src}” have unsaved changes. Close it and discard them?`,
         ok: "Close",
       }).then((yes) => {
         if (yes) doIt();
@@ -316,37 +316,22 @@ export const useStore = create<EditorState>((set, get) => ({
       ),
     })),
 
-  setActiveClean: () =>
+  finishSave: (saved, destination) =>
     set((s) => ({
       files: s.files.map((f) =>
-        f.id === s.activeId ? { ...f, dirty: false } : f
+        f.id === saved.id ? { ...f, ...destination, dirty: f.text !== saved.text } : f
       ),
     })),
 
-  assignHandleToActive: (handle, name, path) =>
+  renameFile: (id, name, dropHandle, nativePath) => {
     set((s) => ({
       files: s.files.map((f) =>
-        f.id === s.activeId ? { ...f, handle, name, path, dirty: false } : f
-      ),
-    })),
-
-  assignNativePathToActive: (nativePath, name, path) =>
-    set((s) => ({
-      files: s.files.map((f) =>
-        f.id === s.activeId ? { ...f, nativePath, name, path, dirty: false } : f
-      ),
-    })),
-
-  renameActiveFile: (name, dropHandle) => {
-    const cur = get().files.find((f) => f.id === get().activeId);
-    const path = cur ? (cur.group ? cur.group + "/" + name : name) : name;
-    set((s) => ({
-      files: s.files.map((f) =>
-        f.id === s.activeId
+        f.id === id
           ? {
               ...f,
               name,
-              path,
+              path: f.path.slice(0, f.path.lastIndexOf("/") + 1) + name,
+              ...(nativePath ? { nativePath } : {}),
               ...(dropHandle
                 ? { handle: undefined, nativePath: undefined, dirty: true }
                 : {}),
@@ -355,7 +340,7 @@ export const useStore = create<EditorState>((set, get) => ({
       ),
     }));
     const f2 = get().files.find((f) => f.id === get().activeId);
-    if (f2 && typeof window !== "undefined") localStorage.setItem(LS_LAST, uid(f2));
+    if (f2?.id === id && typeof window !== "undefined") localStorage.setItem(LS_LAST, uid(f2));
   },
 
   setDirHandle: (h) => set({ dirHandle: h }),

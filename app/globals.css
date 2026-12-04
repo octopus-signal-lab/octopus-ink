@@ -4,11 +4,14 @@
 
 /* ============================================================ *
  *  Octopus Ink — OctoSignal Lab "Parlor" system.
- *  Ported from design_handoff_octopus_ink_04. Fonts wired to
- *  next/font (--font-manrope / --font-playfair).
+ *  Ported from design_handoff_octopus_ink_04.
  * ============================================================ */
 
   :root{
+    --font-manrope: 'Manrope Variable';
+    --font-playfair: 'Playfair Display Variable';
+    --font-newsreader: 'Newsreader Variable';
+    --font-jetbrains: 'JetBrains Mono Variable';
     --gold:#e3c486; --gold-soft:#f6e7bd; --gold-dim:#9c8350; --gold-grad:linear-gradient(160deg,#f6e7bd,#d9b878 55%,#c39a52);
     --fy-gold:#c8a45a; --cta:linear-gradient(180deg,#f0d79a,#d8b878); --accent-ink:#1c1409;
     --bg:#0e0b07; --panel:#15110b; --rail:#120f0a; --line:rgba(227,196,134,0.15); --line2:rgba(227,196,134,0.26);
